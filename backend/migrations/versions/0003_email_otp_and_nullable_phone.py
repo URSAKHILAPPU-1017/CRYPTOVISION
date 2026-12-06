@@ -1,6 +1,6 @@
 """email otp verification and optional phone fields
 
-Revision ID: 0003_email_otp_and_nullable_phone
+Revision ID: 0003_email_otp_phone
 Revises: 0002_full_platform_schema
 Create Date: 2026-12-05
 """
@@ -10,7 +10,7 @@ from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = '0003_email_otp_and_nullable_phone'
+revision: str = '0003_email_otp_phone'
 down_revision: Union[str, None] = '0002_full_platform_schema'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None

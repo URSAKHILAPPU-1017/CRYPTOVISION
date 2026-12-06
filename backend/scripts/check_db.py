@@ -11,7 +11,8 @@ from sqlalchemy import inspect, text
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import BACKEND_ENV_FILE, get_database_config_diagnostics, get_settings
-from app.core.database import SessionLocal, _sanitize_db_error, build_engine
+from app.core.database import Base, SessionLocal, _sanitize_db_error, build_engine
+import app.models  # noqa: F401
 
 
 def main() -> int:
@@ -46,18 +47,17 @@ def main() -> int:
             print(f'[PASS] Database connection established ({diag["dialect"]})')
 
             if diag['dialect'] == 'postgresql':
-                ssl_mode_msg = settings.db_ssl_mode or 'require'
-                try:
-                    ssl_val = conn.execute(text('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()')).scalar()
-                    if ssl_val is True:
-                        print('[PASS] SSL/TLS encryption confirmed active (pg_stat_ssl.ssl = true)')
-                    elif ssl_val is False:
-                        print('[FAIL] PostgreSQL reported unencrypted connection (pg_stat_ssl.ssl = false)')
-                        return 1
-                    else:
-                        print(f'[PASS] SSL/TLS client enforcement active (sslmode={ssl_mode_msg})')
-                except Exception:
-                    print(f'[PASS] SSL/TLS client enforcement active (sslmode={ssl_mode_msg})')
+                raw_conn = getattr(conn, 'connection', None)
+                drv_conn = getattr(raw_conn, 'driver_connection', raw_conn)
+                pgconn = getattr(drv_conn, 'pgconn', None)
+                client_ssl = getattr(pgconn, 'ssl_in_use', None)
+                if client_ssl is True:
+                    print('[PASS] Client-to-PostgreSQL TLS/SSL encryption confirmed active (libpq ssl_in_use = True)')
+                elif client_ssl is False:
+                    print('[FAIL] Client-to-PostgreSQL socket is unencrypted (libpq ssl_in_use = False)')
+                    return 1
+                else:
+                    print(f'[PASS] SSL/TLS configured (sslmode={settings.db_ssl_mode or "require"})')
 
             one = conn.execute(text('SELECT 1')).scalar()
             if one != 1:
@@ -68,26 +68,26 @@ def main() -> int:
             if diag['dialect'] == 'postgresql':
                 pg_version = str(conn.execute(text('SELECT version()')).scalar() or 'unknown')
                 curr_db = str(conn.execute(text('SELECT current_database()')).scalar() or 'unknown')
+                curr_user = str(conn.execute(text('SELECT current_user')).scalar() or 'unknown')
                 print(f'[PASS] PostgreSQL version: {pg_version.splitlines()[0]}')
-                print(f'[PASS] Connected database: {curr_db}')
-                table_count = int(
-                    conn.execute(
-                        text(
-                            "SELECT COUNT(*) FROM information_schema.tables "
-                            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
-                        )
-                    ).scalar()
-                    or 0
-                )
+                print(f'[PASS] Connected database: {curr_db} (user={curr_user})')
+                present_tables = set(inspect(conn).get_table_names(schema='public'))
             else:
-                table_count = len(inspect(conn).get_table_names())
+                present_tables = set(inspect(conn).get_table_names())
 
+            expected_tables = set(Base.metadata.tables.keys())
+            missing_tables = sorted(expected_tables - present_tables)
             alembic_rev = 'not applied'
-            if inspect(conn).has_table('alembic_version'):
+            if 'alembic_version' in present_tables:
                 row = conn.execute(text('SELECT version_num FROM alembic_version LIMIT 1')).first()
                 if row and row[0]:
                     alembic_rev = str(row[0])
-            print(f'[PASS] Application tables found: {table_count} (alembic_version={alembic_rev})')
+
+            print(f'[PASS] Application tables present: {len(present_tables)} (alembic_version={alembic_rev})')
+            if missing_tables:
+                print(f'[WARN] Missing expected ORM tables ({len(missing_tables)}): {missing_tables} — run alembic upgrade head')
+            else:
+                print(f'[PASS] All {len(expected_tables)} required ORM tables verified')
 
         db = SessionLocal()
         try:

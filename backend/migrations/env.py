@@ -18,7 +18,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     if settings.db_config_issues:
         raise RuntimeError(f"Cannot run migrations: {', '.join(settings.db_config_issues)}")
-    url = settings.sqlalchemy_url
+    url = settings.migration_sqlalchemy_url
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -33,7 +33,7 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     if settings.db_config_issues:
         raise RuntimeError(f"Cannot run migrations: {', '.join(settings.db_config_issues)}")
-    connectable = build_engine()
+    connectable = build_engine(settings.migration_sqlalchemy_url)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         with context.begin_transaction():

@@ -24,7 +24,7 @@ get_settings.cache_clear()
 Base.metadata.create_all(bind=engine)
 
 
-class TestEmail:
+class StubEmailTransport:
     name = 'test_email'
 
     def __init__(self) -> None:
@@ -40,7 +40,7 @@ class TestEmail:
         return EmailSendResult(sent=True, provider=self.name)
 
 
-def _register_user(client: TestClient, email_transport: TestEmail, email: str, username: str, country: str = 'US') -> dict:
+def _register_user(client: TestClient, email_transport: StubEmailTransport, email: str, username: str, country: str = 'US') -> dict:
     send = client.post('/api/v1/auth/email/send-otp', json={'email': email, 'full_name': username, 'purpose': 'register'})
     assert send.status_code == 200
     att = send.json()['attempt_id']
@@ -92,7 +92,7 @@ def _seed_market_and_history() -> None:
 
 def test_multi_user_portfolio_isolation_risk_optimizer_ml_alerts_and_pdf() -> None:
     rate_limiter.reset()
-    transport = TestEmail()
+    transport = StubEmailTransport()
     set_email_provider_for_testing(transport)
     _seed_market_and_history()
 

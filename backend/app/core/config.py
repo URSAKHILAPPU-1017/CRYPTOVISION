@@ -60,6 +60,9 @@ class Settings(BaseSettings):
 
     # Authoritative PostgreSQL / local development connection URI
     database_url: str | None = None
+    # Optional direct (unpooled) connection URI for Alembic migrations
+    direct_url: str | None = None
+    database_url_unpooled: str | None = None
     db_ssl_mode: str | None = None
     db_pool_mode: Literal['auto', 'pooled', 'nullpool'] = 'auto'
     db_pool_size: int = 5
@@ -151,6 +154,19 @@ class Settings(BaseSettings):
             port=5432,
             database='postgres',
         )
+
+    @property
+    def migration_sqlalchemy_url(self) -> URL:
+        """Prefer unpooled direct PostgreSQL URL for Alembic DDL when supplied; otherwise use DATABASE_URL."""
+        for candidate in (self.direct_url, self.database_url_unpooled):
+            raw = (candidate or '').strip()
+            if raw and not is_placeholder_secret(raw):
+                if raw.startswith('postgres://'):
+                    raw = 'postgresql+psycopg://' + raw[len('postgres://'):]
+                elif raw.startswith('postgresql://'):
+                    raw = 'postgresql+psycopg://' + raw[len('postgresql://'):]
+                return make_url(raw)
+        return self.sqlalchemy_url
 
     @property
     def is_sqlite(self) -> bool:

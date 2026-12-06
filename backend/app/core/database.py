@@ -88,6 +88,25 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _detect_client_ssl(db: Session) -> bool | str:
+    try:
+        sa_conn = db.connection()
+        raw_conn = getattr(sa_conn, 'connection', None)
+        drv_conn = getattr(raw_conn, 'driver_connection', raw_conn)
+        pgconn = getattr(drv_conn, 'pgconn', None)
+        if pgconn is not None and hasattr(pgconn, 'ssl_in_use'):
+            return bool(pgconn.ssl_in_use)
+    except Exception:
+        pass
+    try:
+        ssl_val = db.execute(text('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()')).scalar()
+        if ssl_val is not None:
+            return bool(ssl_val)
+    except Exception:
+        db.rollback()
+    return 'require (client enforced)'
+
+
 def get_database_status(db: Session) -> dict[str, Any]:
     settings = get_settings()
     try:
@@ -107,6 +126,7 @@ def get_database_status(db: Session) -> dict[str, Any]:
     alembic_rev = 'untracked'
     postgres_version: str | None = None
     current_database: str | None = default_db
+    current_user: str | None = None
     ssl_active: bool | str = False
     tables_count = 0
     error_message: str | None = None
@@ -123,6 +143,7 @@ def get_database_status(db: Session) -> dict[str, Any]:
             if dialect == 'postgresql':
                 postgres_version = str(db.execute(text('SELECT version()')).scalar() or '')
                 current_database = str(db.execute(text('SELECT current_database()')).scalar() or default_db or '')
+                current_user = str(db.execute(text('SELECT current_user')).scalar() or '')
                 tables_count = int(
                     db.execute(
                         text(
@@ -132,12 +153,7 @@ def get_database_status(db: Session) -> dict[str, Any]:
                     ).scalar()
                     or 0
                 )
-                try:
-                    ssl_val = db.execute(text('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()')).scalar()
-                    ssl_active = bool(ssl_val) if ssl_val is not None else 'require (client enforced)'
-                except Exception:
-                    db.rollback()
-                    ssl_active = 'require (client enforced)'
+                ssl_active = _detect_client_ssl(db)
             elif db.bind:
                 tables_count = len(inspect(db.bind).get_table_names())
 
@@ -158,6 +174,7 @@ def get_database_status(db: Session) -> dict[str, Any]:
         'host': host,
         'port': port,
         'current_database': current_database,
+        'current_user': current_user,
         'postgres_version': postgres_version,
         'ssl_active': ssl_active,
         'tables_count': tables_count,

@@ -1,7 +1,7 @@
 """add ai_assistant_history table for persisted assistant turns
 
 Revision ID: 0004_assistant_history
-Revises: 0003_email_otp_and_nullable_phone
+Revises: 0003_email_otp_phone
 Create Date: 2026-12-05
 """
 
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = '0004_assistant_history'
-down_revision: Union[str, None] = '0003_email_otp_and_nullable_phone'
+down_revision: Union[str, None] = '0003_email_otp_phone'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

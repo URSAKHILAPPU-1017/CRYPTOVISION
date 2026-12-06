@@ -50,7 +50,7 @@ PostgreSQL Database (Neon Cloud PostgreSQL in Stage 2)
 Preserved reversible revisions in `backend/migrations/versions/`:
 - `0001_initial_auth` — `users`, `user_preferences`, `user_sessions`, `phone_verifications`, `audit_logs`
 - `0002_full_platform_schema` — `portfolios`, `assets`, `transactions`, `watchlists`, `watchlist_items`, `market_snapshots`, `price_history`, `exchange_rates`, `alerts`, `notifications`, `model_versions`, `predictions`, `risk_snapshots`, `optimization_runs`, `news_articles`, `sentiment_results`, `investment_goals`, `reports`
-- `0003_email_otp_and_nullable_phone` — `email_verifications` + nullable phone columns on `users`
+- `0003_email_otp_phone` — `email_verifications` + nullable phone columns on `users`
 - `0004_assistant_history` — `ai_assistant_history` (indexed by `user_id`, `portfolio_id`, and `(user_id, created_at)`)
 
 ### Migration & Verification Commands (Windows PowerShell)
