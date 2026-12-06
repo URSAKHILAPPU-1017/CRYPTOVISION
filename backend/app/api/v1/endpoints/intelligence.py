@@ -11,18 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models import InvestmentGoal, Portfolio, ReportRecord, User
-from app.services.assistant_service import (
-    answer_assistant_question,
-    clear_assistant_history,
-    list_assistant_history,
-    run_portfolio_doctor,
-)
-from app.services.ml_service import generate_asset_prediction
-from app.services.news_service import fetch_and_analyze_news
-from app.services.optimizer_service import optimize_portfolio
 from app.services.portfolio_service import build_portfolio_summary
-from app.services.report_service import generate_portfolio_pdf_report
-from app.services.risk_service import compute_portfolio_risk
 
 router = APIRouter(prefix='/intelligence', tags=['intelligence'])
 
@@ -67,6 +56,8 @@ def risk_analysis(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    from app.services.risk_service import compute_portfolio_risk
+
     portfolio = _owned_portfolio(portfolio_id, current_user, db)
     req = payload or StressTestRequest()
     return compute_portfolio_risk(portfolio, current_user, db, window_days=req.window_days, custom_shocks=req.custom_shocks)
@@ -79,6 +70,8 @@ def portfolio_optimization(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    from app.services.optimizer_service import optimize_portfolio
+
     portfolio = _owned_portfolio(portfolio_id, current_user, db)
     req = payload or OptimizeRequest()
     return optimize_portfolio(
@@ -102,6 +95,8 @@ def price_prediction(
 ) -> dict:
     if horizon_days not in (1, 7, 30):
         raise HTTPException(status_code=422, detail='horizon_days must be 1, 7, or 30.')
+    from app.services.ml_service import generate_asset_prediction
+
     return generate_asset_prediction(asset_id.strip().lower(), horizon_days, model, db, currency=current_user.currency)
 
 
@@ -112,6 +107,8 @@ def news_sentiment(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    from app.services.news_service import fetch_and_analyze_news
+
     return fetch_and_analyze_news(db, limit=limit, force_refresh=refresh)
 
 
@@ -121,6 +118,8 @@ def portfolio_doctor(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    from app.services.assistant_service import run_portfolio_doctor
+
     portfolio = _owned_portfolio(portfolio_id, current_user, db)
     return run_portfolio_doctor(portfolio, current_user, db)
 
@@ -131,6 +130,8 @@ def assistant_query(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
+    from app.services.assistant_service import answer_assistant_question
+
     portfolio: Portfolio | None = None
     if payload.portfolio_id:
         portfolio = _owned_portfolio(payload.portfolio_id, current_user, db)
@@ -147,6 +148,8 @@ def get_assistant_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
+    from app.services.assistant_service import list_assistant_history
+
     return list_assistant_history(current_user, db, limit=limit)
 
 
@@ -155,6 +158,8 @@ def delete_assistant_history(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
+    from app.services.assistant_service import clear_assistant_history
+
     clear_assistant_history(current_user, db)
 
 
@@ -183,6 +188,8 @@ def download_pdf_report(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
+    from app.services.report_service import generate_portfolio_pdf_report
+
     portfolio = _owned_portfolio(portfolio_id, current_user, db)
     pdf_bytes, _ = generate_portfolio_pdf_report(portfolio, current_user, db)
     safe_name = portfolio.name.lower().replace(' ', '_')

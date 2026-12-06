@@ -1,22 +1,22 @@
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
 import json
 from math import sqrt
+from typing import TYPE_CHECKING
 
-import numpy as np
-import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.linear_model import Ridge
-from sklearn.metrics import mean_absolute_error, mean_squared_error
-from sklearn.preprocessing import StandardScaler
 from sqlalchemy.orm import Session
-from xgboost import XGBRegressor
 
 from app.integrations.fx import get_fx_rate
 from app.integrations.market import fetch_price_history
 from app.models import ModelVersion, PredictionRecord
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 
 def _engineer_features(df: pd.DataFrame, horizon_days: int) -> tuple[pd.DataFrame, pd.Series, list[str]]:
+    import numpy as np
     work = df.copy()
     close = work['price']
     work['ret_1d'] = close.pct_change(1)
@@ -81,6 +81,11 @@ def generate_asset_prediction(
             'message': f'At least 60 daily observations are required for chronological model evaluation (received {len(hist.points)}).',
         }
 
+    import numpy as np
+    import pandas as pd
+    from sklearn.metrics import mean_absolute_error, mean_squared_error
+    from sklearn.preprocessing import StandardScaler
+
     df = pd.DataFrame([{'timestamp': p.timestamp, 'price': p.price} for p in hist.points]).sort_values('timestamp')
     X, y, feature_cols = _engineer_features(df, horizon_days)
     if len(X) < 30:
@@ -104,16 +109,19 @@ def generate_asset_prediction(
 
     chosen = model_name.lower()
     if chosen == 'linear_regression':
+        from sklearn.linear_model import Ridge
         estimator = Ridge(alpha=1.0)
         estimator.fit(X_train_scaled, y_train)
         test_pred_ret = estimator.predict(X_test_scaled)
         raw_imp = np.abs(estimator.coef_)
     elif chosen == 'random_forest':
+        from sklearn.ensemble import RandomForestRegressor
         estimator = RandomForestRegressor(n_estimators=120, max_depth=5, random_state=42)
         estimator.fit(X_train, y_train)
         test_pred_ret = estimator.predict(X_test)
         raw_imp = estimator.feature_importances_
     else:
+        from xgboost import XGBRegressor
         chosen = 'xgboost'
         estimator = XGBRegressor(
             n_estimators=120,

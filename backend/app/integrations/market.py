@@ -6,8 +6,6 @@ from threading import Lock
 import time
 
 import httpx
-import numpy as np
-import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -354,6 +352,9 @@ def compute_technical_indicators(points: list[HistoryPoint]) -> dict[str, float 
             'volatility_30d_pct': None,
             'signal': 'insufficient_data',
         }
+    import numpy as np
+    import pandas as pd
+
     series = pd.Series([p.price for p in points], dtype='float64')
     sma_20 = float(series.rolling(20).mean().iloc[-1]) if len(series) >= 20 else None
     sma_50 = float(series.rolling(50).mean().iloc[-1]) if len(series) >= 50 else None

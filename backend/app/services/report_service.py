@@ -2,10 +2,6 @@ from datetime import datetime, timezone
 import io
 import json
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from sqlalchemy.orm import Session
 
 from app.models import Portfolio, ReportRecord, User
@@ -14,6 +10,10 @@ from app.services.risk_service import compute_portfolio_risk
 
 
 def generate_portfolio_pdf_report(portfolio: Portfolio, user: User, db: Session) -> tuple[bytes, ReportRecord]:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     summary = build_portfolio_summary(portfolio, user, db, target_currency=user.currency)
     risk = compute_portfolio_risk(portfolio, user, db, window_days=90)
     now = datetime.now(timezone.utc)
