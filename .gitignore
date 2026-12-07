@@ -15,5 +15,6 @@ __pycache__/
 *.log
 .venv/
 venv/
+.vercel/
 coverage/
 .DS_Store

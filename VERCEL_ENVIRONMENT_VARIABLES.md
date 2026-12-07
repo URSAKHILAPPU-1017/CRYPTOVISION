@@ -4,7 +4,7 @@ Configure all private secrets **exclusively inside the Vercel Dashboard** (Proje
 
 ---
 
-## Backend Variables (Vercel Python Runtime `api/index.py`)
+## Backend Service Variables (`services.backend` — `backend/`, `app.main:app`)
 
 | Variable | Scope | Example / Production Guidance | Required |
 |---|---|---|---|

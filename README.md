@@ -30,9 +30,10 @@ Crypto Vision is a full-stack cryptocurrency portfolio management and financial 
 
 ```
 CRYPTOVISION - NEW/
+├── vercel.json                # Multi-Service Vercel config (frontend Vite + backend FastAPI)
 ├── frontend/                  # React + TypeScript + Vite web client
 │   ├── src/                   # Pages, components, contexts, typed API client
-│   ├── vercel.json            # SPA routing for Vercel deployment
+│   ├── vercel.json            # Standalone frontend SPA rewrite fallback
 │   ├── package.json
 │   └── .env.example
 ├── backend/                   # Python FastAPI + SQLAlchemy 2.x backend
@@ -41,7 +42,8 @@ CRYPTOVISION - NEW/
 │   ├── scripts/               # Diagnostics (check_db.py, check_email.py)
 │   ├── tests/                 # Automated pytest suite
 │   ├── Dockerfile             # Production container image
-│   ├── requirements.txt
+│   ├── requirements.txt       # Production runtime dependencies (incl. xgboost-cpu)
+│   ├── requirements-dev.txt   # Development & test dependencies (-r requirements.txt + pytest)
 │   └── .env.example
 ├── docs/                      # Architecture & methodology notes
 ├── .gitignore                 # Excludes .env, *.db, node_modules, .venv, dist, caches
@@ -88,12 +90,13 @@ Copy-Item frontend\.env.example frontend\.env
 
 ```powershell
 cd backend
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe scripts\check_db.py
 .\.venv\Scripts\python.exe scripts\check_email.py
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
+*(Use `-r requirements.txt` for production/runtime-only installs, and `-r requirements-dev.txt` when running `pytest` locally or in CI.)*
 
 ### 3. Frontend Setup & Dev Server
 
@@ -110,13 +113,15 @@ Visit `http://localhost:3000`.
 ## Testing & Production Build
 
 ```powershell
-# Backend syntax & pytest suite
+# Backend syntax & pytest suite (requires backend/requirements-dev.txt)
 cd backend
-.\.venv\Scripts\python.exe -m compileall -q app scripts
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m compileall -q app scripts tests
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Frontend TypeScript check & production build
 cd frontend
+pnpm install --frozen-lockfile
 pnpm build
 ```
 
@@ -125,7 +130,7 @@ pnpm build
 ## Stage 2 Deployment (GitHub + Neon PostgreSQL + Vercel)
 
 - **GitHub Repository**: `https://github.com/URSAKHILAPPU-1017/CRYPTOVISION.git`
-- **Single-Project Vercel Layout**: [`vercel.json`](vercel.json) + [`api/index.py`](api/index.py) + [`requirements.txt`](requirements.txt) serve both the Vite frontend (`frontend/dist`) and FastAPI API (`/api/*`) on the same origin.
+- **Single-Project Vercel Multi-Service Layout**: Root [`vercel.json`](vercel.json) defines `services.frontend` (`frontend/`, Vite) and `services.backend` (`backend/`, FastAPI entrypoint `app.main:app`, runtime dependencies in [`backend/requirements.txt`](backend/requirements.txt)), routing `/api/(.*)` to `backend` and `/(.*)` to `frontend` on one public domain with `VITE_API_BASE_URL` unset.
 - See [`DATABASE_ARCHITECTURE.md`](DATABASE_ARCHITECTURE.md) for Neon PostgreSQL `DATABASE_URL`, TLS (`sslmode=require`), and serverless `NullPool` configuration.
 - See [`VERCEL_DEPLOYMENT_PREPARATION.md`](VERCEL_DEPLOYMENT_PREPARATION.md) for Vercel environment variables, Python runtime sizing, and `CRON_SECRET`-authenticated alert scheduling (`/api/v1/cron/evaluate-alerts`).
 - See [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md) for complete REST API documentation.

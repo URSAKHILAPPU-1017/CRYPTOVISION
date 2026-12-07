@@ -1,14 +1,14 @@
-# CRYPTO VISION — Vercel & Neon Deployment Preparation (Stage 1 Reference)
+# CRYPTO VISION — Vercel & Neon Multi-Service Deployment Reference
 
-> **Stage 1 Scope:** Preparation and verification only. Do not deploy or push credentials during Stage 1.
+> **Architecture:** Single Vercel project with two services (`frontend` + `backend`) behind one public domain, backed by Neon PostgreSQL.
 
 ---
 
-## 1. Single-Project Vercel Repository & Build Layout
+## 1. Vercel Multi-Service Repository & Build Layout
 
-- **Root Entrypoint (`api/index.py`)**: Re-exports `backend/app/main.py:app` as Vercel's Python ASGI Serverless Function (`requirements.txt` at repository root excludes `pytest` for minimal bundle size).
-- **Frontend (`frontend/`)**: Static Vite + React + TypeScript bundle (`pnpm build` → `frontend/dist/`).
-- **Root [`vercel.json`](vercel.json)**: Builds `frontend/dist`, excludes dev/test/venv directories from `api/index.py`, routes `/api/*` → `/api/index.py` (same-origin requests via relative `/api/v1`), and falls back remaining routes to `/index.html`.
+- **Frontend Service (`services.frontend`, root `frontend/`)**: Static Vite + React + TypeScript bundle built with `pnpm@12.23.0` (`pnpm build` → `dist/`) and internal SPA rewrite `/(.*) → /index.html`.
+- **Backend Service (`services.backend`, root `backend/`)**: FastAPI ASGI application (`entrypoint: "app.main:app"` resolving `backend/app/main.py:app`) using [`backend/requirements.txt`](backend/requirements.txt) (`xgboost-cpu>=2.1.0`, `uvicorn>=0.34.0`; `pytest` separated into [`backend/requirements-dev.txt`](backend/requirements-dev.txt)).
+- **Root [`vercel.json`](vercel.json)**: Excludes dev/test/venv/cache files from `app/main.py`, preserves original paths for `/api/(.*) → { "service": "backend" }`, routes `/(.*) → { "service": "frontend" }`, and relies on Vercel's default Fluid Compute execution duration (`300s` default on Hobby & Pro) rather than artificially capping `maxDuration` at `30s`, protecting ML forecasting (`xgboost-cpu` + CoinGecko retries), SciPy SLSQP portfolio optimization, and ReportLab PDF generation.
 
 ---
 
@@ -35,30 +35,30 @@ During inspection of `backend/.venv/Lib/site-packages`, the measured uncompresse
   - Keep `ENABLE_BACKGROUND_ALERT_WORKER=false` in serverless environments.
   - Alert evaluation already runs request-driven via `GET /api/v1/notifications?evaluate=true` and `POST /api/v1/alerts/evaluate` (which can also be invoked by an external cron scheduler or Render/Container worker in Stage 2).
 - **Rate Limiter (`app/core/rate_limit.py`)**: Sliding-window rate limiting runs cleanly in-process without requiring Redis; for multi-instance production horizontal scaling behind a load balancer, upgrade edge rate limits at Cloudflare/Vercel WAF.
-- **Cross-Origin Cookies (`COOKIE_SECURE` / `COOKIE_SAMESITE`)**: When `frontend` (`vercel.app`) and `backend` (`onrender.com` / custom API domain) are on different origins over HTTPS, set:
+- **Same-Origin Cookies (`COOKIE_SECURE` / `COOKIE_SAMESITE`)**: Under the Vercel Multi-Service single-domain layout (`/api/(.*)` → `backend`, `/(.*)` → `frontend`), requests share the same origin, so set:
   - `ENVIRONMENT=production`
   - `COOKIE_SECURE=true`
-  - `COOKIE_SAMESITE=none`
-  - `CORS_ORIGINS=https://your-frontend.vercel.app`
-  - `FRONTEND_URL=https://your-frontend.vercel.app`
+  - `COOKIE_SAMESITE=lax`
+  - `CORS_ORIGINS=https://your-project.vercel.app`
+  - `FRONTEND_URL=https://your-project.vercel.app`
 
 ---
 
 ## 4. Stage 2 Environment Variables Checklist
 
 ### Frontend (Vercel Project Settings → Environment Variables)
-- `VITE_API_BASE_URL=https://your-backend-host/api/v1`
+- Leave `VITE_API_BASE_URL` **unset** so [`frontend/src/lib/api.ts`](frontend/src/lib/api.ts) defaults to relative `/api/v1` on the same domain.
 
-### Backend (Stage 2 Host Secret Manager)
+### Backend (Vercel Project Settings → Environment Variables)
 - `ENVIRONMENT=production`
 - `DATABASE_URL=postgresql://USER:PASSWORD@EP-HOST-pooler.REGION.aws.neon.tech/neondb?sslmode=require`
 - `DB_SSL_MODE=require`
-- `DB_POOL_MODE=auto` *(or `nullpool` for serverless)*
+- `DB_POOL_MODE=auto`
 - `JWT_SECRET_KEY=<64-char-random-secret>`
-- `FRONTEND_URL=https://your-frontend.vercel.app`
-- `CORS_ORIGINS=https://your-frontend.vercel.app`
+- `FRONTEND_URL=https://your-project.vercel.app`
+- `CORS_ORIGINS=https://your-project.vercel.app`
 - `COOKIE_SECURE=true`
-- `COOKIE_SAMESITE=none`
+- `COOKIE_SAMESITE=lax`
 - `EMAIL_PROVIDER=resend` *(or `smtp`)*
 - `EMAIL_API_KEY=<resend-key>`
 - `EMAIL_FROM_ADDRESS=<verified-sender>`
@@ -66,11 +66,11 @@ During inspection of `backend/.venv/Lib/site-packages`, the measured uncompresse
 
 ---
 
-## 5. Stage 2 Execution Sequence (Do Not Start in Stage 1)
+## 5. Deployment Sequence
 
 1. Provision Neon PostgreSQL database and copy the pooled `DATABASE_URL` privately.
 2. Run `alembic upgrade head` and `python scripts/check_db.py` against Neon PostgreSQL.
-3. Push the cleaned Stage 1 codebase to GitHub (`backend/.env` remains excluded by `.gitignore`).
-4. Connect the GitHub repo to Vercel (`frontend/` root directory, set `VITE_API_BASE_URL`).
-5. Deploy the backend container (`backend/Dockerfile`) and set all production environment secrets.
-6. Verify `GET /api/health/database`, `GET /api/v1/health`, live Email OTP registration, login, and portfolio analytics.
+3. Push the repository to GitHub (`backend/.env` remains excluded by `.gitignore`).
+4. Import the repository root (`.`) in Vercel so root [`vercel.json`](vercel.json) provisions both `frontend` and `backend` services automatically, leaving `VITE_API_BASE_URL` unset.
+5. Configure all backend environment variables in Vercel Project Settings and deploy.
+6. Verify `GET /api/health/database`, `GET /api/v1/health`, live Email OTP registration, login, React deep links (`/app/insights`), and portfolio analytics.
